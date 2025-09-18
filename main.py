@@ -4,7 +4,7 @@ from tkinter import filedialog
 import random
 from PIL import Image, ImageTk
 
-GLOBAL_TIME = 2 * 60
+GLOBAL_TIME = 5 * 60
 
 # Set the folder path containing images
 FOLDER_PATH = filedialog.askdirectory(title="Select folder containing images")
@@ -21,7 +21,7 @@ class ImageViewer:
         self.folder = folder
         self.files = [os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(EXTENSIONS)]
         self.index =  random.randint(0, len(self.files) - 1)
-        self.played_indices = []
+        self.played_indices = [self.index]
         self.image_number = 0
         self.pause_not_active = True
         self.auto_next = False
@@ -54,7 +54,7 @@ class ImageViewer:
 
         # Timer variables
         self.gesture_time = GLOBAL_TIME
-        self.time_left = GLOBAL_TIME  # 5 minutes in seconds
+        self.time_left = self.gesture_time  # 5 minutes in seconds
         self.overtime = 0
 
         # Timer label at the bottom
@@ -134,18 +134,24 @@ class ImageViewer:
         self.label.image = tk_image
 
     def next_image(self):
-        # Get a list of unplayed indices
-        unplayed = [i for i in range(len(self.files)) if i not in self.played_indices]
-        
-        if not unplayed:
-            # All images have been played, so reset the list
-            self.played_indices = []
-            unplayed = [i for i in range(len(self.files))]
+        # Move to the next image in the played list if available
+        if self.image_number < len(self.played_indices) - 1:
+            self.image_number += 1
+            self.index = self.played_indices[self.image_number]
+        else:
+            # Get a list of unplayed indices
+            unplayed = [i for i in range(len(self.files)) if i not in self.played_indices]
+            
+            if not unplayed:
+                # All images have been played, so reset the list
+                self.played_indices = []
+                unplayed = [i for i in range(len(self.files))]
 
-        # Select a random index from the unplayed list
-        self.index = random.choice(unplayed)
-        self.played_indices.append(self.index)
-        
+            # Select a random index from the unplayed list
+            self.index = random.choice(unplayed)
+            self.played_indices.append(self.index)
+            self.image_number = len(self.played_indices) - 1
+            
         self.show_image(self.index)
         self.time_left = self.gesture_time
         # Restart the timer after changing the image
@@ -155,10 +161,12 @@ class ImageViewer:
             self.timer_id = self.master.after(1000, self.update_timer)
 
     def prev_image(self):
+        # Check if there is a previous image to go back to
         if self.image_number > 0:
             self.image_number -= 1
-            self.show_image(self.played_indices[self.image_number])
-        self.time_left = self.gesture_time  # 5 minutes in seconds
+            self.index = self.played_indices[self.image_number]
+            self.show_image(self.index)
+        self.time_left = self.gesture_time
 
     def start_viewer(self):
         # This method is called after the window is drawn
