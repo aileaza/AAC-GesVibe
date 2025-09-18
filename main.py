@@ -18,20 +18,29 @@ class ImageViewer:
         self.master = master
         self.folder = folder
         self.files = [os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(EXTENSIONS)]
-        self.index = 0
+        self.index =  random.randint(0, len(self.files) - 1)
         self.played_indices = []
         self.image_number = 0
+        self.pause_not_active = True
+        self.timer_id = None
+
         
         if not self.files:
             print("No images found in the folder.")
             return
+        
 
         self.label = tk.Label(master)
         self.label.pack()
-        self.show_image(self.index)
+        # self.show_image(self.index)
+        # if self.files:
+        #     self.next_image()
 
         btn_prev = tk.Button(master, text="Previous", command=self.prev_image)
         btn_prev.pack(side="left")
+
+        btn_prev = tk.Button(master, text="Pause/Unpause", command=self.toggle_pause)
+        btn_prev.pack(side="bottom")
 
         btn_next = tk.Button(master, text="Next", command=self.next_image)
         btn_next.pack(side="right")
@@ -39,42 +48,106 @@ class ImageViewer:
         # Bind left and right arrow keys to navigation methods
         master.bind("<Left>", lambda event: self.prev_image())
         master.bind("<Right>", lambda event: self.next_image())
+
+        # Timer variables
+        self.gesture_time = 5 * 60
+        self.time_left = 5 * 60  # 5 minutes in seconds
+        self.overtime = 0
+
+        # Timer label at the bottom
+        self.timer_label = tk.Label(master, text="05:00", font=("Helvetica", 14))
+        self.timer_label.pack(side="bottom", pady=5)
         
+        self.master.after(100, self.start_viewer)
+    
+    def toggle_pause(self):
+        self.pause_not_active = not self.pause_not_active
+        
+    def update_timer(self):
+        if not self.pause_not_active:
+            self.timer_id = self.master.after(1000, self.update_timer)
+            return
 
+        if self.time_left > 0:
+            mins, secs = divmod(self.time_left, 60)
+            self.timer_label.config(text=f"{mins:02d}:{secs:02d}", fg="black")
+            self.time_left -= 1
+            self.timer_id = self.master.after(1000, self.update_timer)
+        else:
+            self.update_timer_overtime()
+
+    def update_timer_overtime(self):
+        # Cancel any existing timer
+        if self.timer_id:
+            self.master.after_cancel(self.timer_id)
+
+        if self.time_left > 0:
+            self.overtime = 0
+            self.update_timer()
+            return
+
+        mins, secs = divmod(self.overtime, 60)
+        self.timer_label.config(text=f"OVERTIME!! {mins:02d}:{secs:02d}", fg="red")
+
+        if self.pause_not_active:
+            self.overtime += 1
+            # Store the ID of the new timer
+            self.timer_id = self.master.after(1000, self.update_timer_overtime)
+
+            
     def show_image(self, idx):
-        # Estimate navigation button area - e.g. 60 pixels height for bottom buttons
-        button_area_height = 60  # adjust based on button size/layout
-
-        # Get available area for the image
         display_width = self.master.winfo_width()
-        display_height = self.master.winfo_height() - button_area_height
-        if display_width < 100 or display_height < 100:
-            display_width, display_height = 800, 540  # reserve button space
+        display_height = self.master.winfo_height() - 60  # Subtracting for button area
 
+        # Open and get original image dimensions
         image = Image.open(self.files[idx])
-        image.thumbnail((display_width, display_height), Image.Resampling.LANCZOS)
-        tk_image = ImageTk.PhotoImage(image)
+        original_width, original_height = image.size
+
+        # Calculate the ratio for scaling
+        ratio = min(display_width / original_width, display_height / original_height)
+        new_width = int(original_width * ratio)
+        new_height = int(original_height * ratio)
+
+        # Resize the image to fit the new dimensions
+        resized_image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+        tk_image = ImageTk.PhotoImage(resized_image)
+
+        # Update the label with the resized image
         self.label.config(image=tk_image)
         self.label.image = tk_image
 
     def next_image(self):
-        try:
-            while self.index in self.played_indices:
-                self.index = random.randint(0, len(self.files) - 1)
-            self.played_indices.append(self.index)
-            self.show_image(self.played_indices[self.image_number])
-            self.image_number += 1
-            print(self.image_number)
-        except:
-            print("Exception")
-            print(self.image_number)
-    
+        # Get a list of unplayed indices
+        unplayed = [i for i in range(len(self.files)) if i not in self.played_indices]
+        
+        if not unplayed:
+            # All images have been played, so reset the list
+            self.played_indices = []
+            unplayed = [i for i in range(len(self.files))]
+
+        # Select a random index from the unplayed list
+        self.index = random.choice(unplayed)
+        self.played_indices.append(self.index)
+        
+        self.show_image(self.index)
+        self.time_left = self.gesture_time
+
     def prev_image(self):
         if self.image_number > 0:
-            self.image_number = (self.image_number - 1) 
-        self.show_image(self.played_indices[self.image_number])
+            self.image_number -= 1
+            self.show_image(self.played_indices[self.image_number])
+        self.time_left = self.gesture_time  # 5 minutes in seconds
+
+    def start_viewer(self):
+        # This method is called after the window is drawn
+        self.show_image(self.index)
+
+        # Start countdown
+        self.update_timer()
 
 if __name__ == "__main__":
+    print("Select Folder")
     root = tk.Tk()
+    root.attributes('-fullscreen', True)
     viewer = ImageViewer(root, FOLDER_PATH)
     root.mainloop()
