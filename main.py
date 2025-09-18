@@ -4,6 +4,8 @@ from tkinter import filedialog
 import random
 from PIL import Image, ImageTk
 
+GLOBAL_TIME = 2 * 60
+
 # Set the folder path containing images
 FOLDER_PATH = filedialog.askdirectory(title="Select folder containing images")
 if not FOLDER_PATH:
@@ -22,6 +24,7 @@ class ImageViewer:
         self.played_indices = []
         self.image_number = 0
         self.pause_not_active = True
+        self.auto_next = False
         self.timer_id = None
 
         
@@ -32,15 +35,15 @@ class ImageViewer:
 
         self.label = tk.Label(master)
         self.label.pack()
-        # self.show_image(self.index)
-        # if self.files:
-        #     self.next_image()
 
         btn_prev = tk.Button(master, text="Previous", command=self.prev_image)
         btn_prev.pack(side="left")
 
-        btn_prev = tk.Button(master, text="Pause/Unpause", command=self.toggle_pause)
-        btn_prev.pack(side="bottom")
+        btn_pause = tk.Button(master, text="Pause/Unpause", command=self.toggle_pause)
+        btn_pause.pack(side="right", padx=5)
+
+        self.btn_auto = tk.Button(master, text="Auto", command=self.toggle_auto, bg="red", activebackground="red")
+        self.btn_auto.pack(side="right", padx=5)
 
         btn_next = tk.Button(master, text="Next", command=self.next_image)
         btn_next.pack(side="right")
@@ -50,18 +53,25 @@ class ImageViewer:
         master.bind("<Right>", lambda event: self.next_image())
 
         # Timer variables
-        self.gesture_time = 5 * 60
-        self.time_left = 5 * 60  # 5 minutes in seconds
+        self.gesture_time = GLOBAL_TIME
+        self.time_left = GLOBAL_TIME  # 5 minutes in seconds
         self.overtime = 0
 
         # Timer label at the bottom
         self.timer_label = tk.Label(master, text="05:00", font=("Helvetica", 14))
-        self.timer_label.pack(side="bottom", pady=5)
+        self.timer_label.pack(side="bottom", padx=5)
         
         self.master.after(100, self.start_viewer)
     
     def toggle_pause(self):
         self.pause_not_active = not self.pause_not_active
+    
+    def toggle_auto(self):
+        self.auto_next = not self.auto_next
+        if self.auto_next:
+            self.btn_auto.config(bg="green", activebackground="green")
+        else:
+            self.btn_auto.config(bg="red", activebackground="red")
         
     def update_timer(self):
         if not self.pause_not_active:
@@ -74,10 +84,14 @@ class ImageViewer:
             self.time_left -= 1
             self.timer_id = self.master.after(1000, self.update_timer)
         else:
-            self.update_timer_overtime()
+            if self.auto_next:
+                self.next_image()
+            else:            
+                self.update_timer_overtime()
 
     def update_timer_overtime(self):
         # Cancel any existing timer
+
         if self.timer_id:
             self.master.after_cancel(self.timer_id)
 
@@ -93,6 +107,9 @@ class ImageViewer:
             self.overtime += 1
             # Store the ID of the new timer
             self.timer_id = self.master.after(1000, self.update_timer_overtime)
+        
+        if self.auto_next:
+            self.next_image()
 
             
     def show_image(self, idx):
@@ -131,6 +148,11 @@ class ImageViewer:
         
         self.show_image(self.index)
         self.time_left = self.gesture_time
+        # Restart the timer after changing the image
+        if self.auto_next:
+            if self.timer_id:
+                self.master.after_cancel(self.timer_id)
+            self.timer_id = self.master.after(1000, self.update_timer)
 
     def prev_image(self):
         if self.image_number > 0:
