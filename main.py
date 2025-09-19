@@ -152,6 +152,8 @@ class ImageViewer:
         self.update_timer()
 
 # --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# ... (rest of the code remains the same)
+
 class SetupScreen:
     def __init__(self, master):
         self.master = master
@@ -160,7 +162,7 @@ class SetupScreen:
         self.folder_path = None
         self.time_minutes = tk.IntVar(value=5)
 
-        # Load cached settings
+        # Load cached settings before setting up the UI
         self.load_cache()
 
         folder_frame = tk.Frame(master)
@@ -170,6 +172,7 @@ class SetupScreen:
         initial_folder_text = "No folder selected"
         if self.folder_path:
             initial_folder_text = f"Selected: {os.path.basename(self.folder_path)}"
+            # master.bind("<Enter>", lambda event: self.start_viewer())
 
         self.folder_label = tk.Label(folder_frame, text=initial_folder_text, wraplength=300)
         self.folder_label.pack(side="left", padx=5)
@@ -179,32 +182,45 @@ class SetupScreen:
         
         time_frame = tk.Frame(master)
         time_frame.pack(padx=20, pady=10)
-        master.bind("<Enter>", lambda event: self.start_viewer())
+
+        
 
         tk.Label(time_frame, text="Time per image (minutes):").pack(side="left")
 
         self.time_spinbox = ttk.Spinbox(time_frame, from_=1, to=60, textvariable=self.time_minutes, wrap=True, width=5)
         self.time_spinbox.pack(side="right")
 
-        btn_start = tk.Button(master, text="Start Viewer", command=self.start_viewer)
-        btn_start.pack(pady=20)
+        self.btn_start = tk.Button(master, text="Start Viewer", command=self.start_viewer)
+        self.btn_start.pack(pady=20)
+
+        # Disable the start button initially if no valid path is found in the cache
+        if not self.folder_path:
+            self.btn_start.config(state=tk.DISABLED)
 
     def load_cache(self):
         """Loads the last selected folder and time from a cache file."""
         if os.path.exists(CACHE_FILE):
-            with open(CACHE_FILE, "r") as f:
-                lines = f.readlines()
-                if len(lines) >= 2:
-                    cached_folder = lines[0].strip()
-                    cached_time_str = lines[1].strip()
-                    if os.path.isdir(cached_folder):
-                        self.folder_path = cached_folder
-                    try:
-                        cached_time = int(cached_time_str)
-                        if 1 <= cached_time <= 60:
-                            self.time_minutes.set(cached_time)
-                    except (ValueError, tk.TclError):
-                        pass
+            try:
+                with open(CACHE_FILE, "r") as f:
+                    lines = f.readlines()
+                    if len(lines) >= 2:
+                        cached_folder = lines[0].strip()
+                        cached_time_str = lines[1].strip()
+                        if os.path.isdir(cached_folder):
+                            self.folder_path = cached_folder
+                            # This is the key change!
+                            # Since a valid path was loaded, we enable the start button
+                            if hasattr(self, 'btn_start'):
+                                self.btn_start.config(state=tk.NORMAL)
+                        try:
+                            cached_time = int(cached_time_str)
+                            if 1 <= cached_time <= 60:
+                                self.time_minutes.set(cached_time)
+                        except (ValueError, tk.TclError):
+                            pass
+            except IOError:
+                # Handle potential file access errors gracefully
+                pass
 
     def save_cache(self):
         """Saves the current folder and time to a cache file."""
@@ -217,13 +233,13 @@ class SetupScreen:
         self.folder_path = filedialog.askdirectory(title="Select folder containing images")
         if self.folder_path:
             self.folder_label.config(text=f"Selected: {os.path.basename(self.folder_path)}")
+            self.btn_start.config(state=tk.NORMAL)  # Enable the button
         else:
-            # If the user cancels, don't clear the previous valid path
-            if not self.folder_path:
-                return
             self.folder_label.config(text="No folder selected")
+            self.btn_start.config(state=tk.DISABLED) # Disable if the user cancels
     
     def start_viewer(self):
+        # The validation check is now redundant but can be kept as a fail-safe
         if not self.folder_path:
             messagebox.showerror("Error", "Please select a folder.")
             return
@@ -236,7 +252,6 @@ class SetupScreen:
             messagebox.showerror("Error", "Please enter a valid time (a number greater than 0).")
             return
 
-        # Save the current settings before closing the window
         self.save_cache()
         self.master.destroy()
         
@@ -244,6 +259,8 @@ class SetupScreen:
         main_root.attributes('-fullscreen', True)
         ImageViewer(main_root, self.folder_path, time_value)
         main_root.mainloop()
+
+# ... (rest of the code remains the same)
 
 if __name__ == "__main__":
     print("Launching Setup Screen...")
